@@ -55,25 +55,43 @@ The full business analysis layer lives in [`business_analysis/`](business_analys
 
 ## Screenshots
 
-> Drop screenshots into `docs/screenshots/` and update these paths.
+A guided tour of the live dashboard (Streamlit on top of `HEALTHCARE_DB`).
 
-### Executive summary + KPI strip
-[ADD SCREENSHOT HERE]
+### 1. Executive summary — hero + headline KPIs
 
-### Competitor Exposure by Territory — top 10 states ranked by competitor $
-[ADD SCREENSHOT HERE]
+The first thing a sales leader lands on: **9.24 M providers indexed, 12,368 competitor-exposed, $71.7 M in tracked competitor spend.** The KPI strip is filter-aware — narrow to a single state or specialty in the sidebar and every count re-computes in under a second.
 
-### Priority Sales Targets — top 50 multi-competitor providers
-[ADD SCREENSHOT HERE]
+![Executive summary and KPI strip](docs/screenshots/01-executive-summary.png)
 
-### Provider Segmentation — KMeans clusters with avg-payment breakdown
-[ADD SCREENSHOT HERE]
+### 2. Competitor exposure by territory
 
-### Compliance Review Queue — Isolation Forest flagged providers
-[ADD SCREENSHOT HERE]
+Top 10 states ranked by the dollars flowing from Revance competitors (Allergan/AbbVie, Galderma, Merz) to dermatologists and plastic surgeons in 2023. Bars colored **red** flag Allergan-dominated states (≥ 70 % of competitor spend from Allergan) — the highest-opportunity territories if a Revance pitch lands. California leads at **$34.5 M**, followed by New York at $12.1 M.
 
-### Provider Profile — full per-physician deep dive
-[ADD SCREENSHOT HERE]
+![Competitor exposure by territory](docs/screenshots/02-competitor-exposure-by-territory.png)
+
+### 3. Priority sales targets
+
+Top 50 multi-competitor providers in the current filter window, ranked by total competitor dollars. Each row carries an **Opportunity** score (red = 80+, amber = 60–79, green = < 60) and the Segment label (KOL / Loyalist / Growth / Dormant). A **Download Priority Target List** CSV button above the table exports the entire filtered set for rep-team distribution via existing CRM / email workflows.
+
+![Priority sales targets — top 50 providers](docs/screenshots/03-priority-sales-targets.png)
+
+### 4. Provider segmentation
+
+KMeans clustering (k=4) across the entire 934 K-provider feature store. **KOL** (broadly paid by many manufacturers — natural pitch targets) and **Loyalist** (highest avg payment but brand-anchored) are the high-engagement segments; **Growth** is the expansion tier; **Dormant** is the long tail. The labels are derived from cluster centroids, not assigned by hand — so they reflect actual payment behavior rather than a marketing taxonomy.
+
+![Provider segmentation — population mix and avg payment per segment](docs/screenshots/04-provider-segmentation.png)
+
+### 5. Compliance review queue
+
+Top 20 physicians whose 2023 payment pattern sits in the statistical tails (Isolation Forest, contamination=1 %). The canonical pattern: receiving payments from **26–59 distinct manufacturers** versus the typical 1–5. Each warrants Sunshine-Act / anti-kickback review. The Status column is bold red ("⚠ Requires Investigation") so the panel reads as a warning at a glance.
+
+![Compliance review queue — Isolation Forest flagged providers](docs/screenshots/05-compliance-review-queue.png)
+
+### 6. Provider Profile (live in dashboard)
+
+Search any provider by name or NPI to see their full profile: segment, payment history, competitor exposure, anomaly flag, and a top-20-companies horizontal bar chart. Try names from the priority list — `BINDER`, `KEANEY`, `SHAFER` — for a side-by-side look at how the segmentation, exposure, and anomaly signals stack up on the same physician.
+
+> _Screenshot pending. Capture the deep-dive view from the live dashboard and drop into `docs/screenshots/06-provider-profile.png` to wire it in._
 
 ---
 
