@@ -1,0 +1,28 @@
+name: 'healthcare_intelligence'
+version: '1.0.0'
+config-version: 2
+
+profile: 'healthcare_intelligence'
+
+# We don't use the conventional "models/" directory; staging / analytics / ml
+# live directly under dbt_models/ per the project layout.
+model-paths: ["staging", "analytics", "ml"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+analysis-paths: ["analyses"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# Materialization + schema are set per-model via `{{ config(...) }}` blocks
+# at the top of each SQL file. We tried per-folder defaults here but with
+# `model-paths: ["staging", "analytics", "ml"]` dbt strips the folder name
+# from the FQN, so nested keys like models.healthcare_intelligence.staging.*
+# silently never match. Per-model configs always win.
+models:
+  healthcare_intelligence:
+    +schema: ANALYTICS           # project-wide default schema

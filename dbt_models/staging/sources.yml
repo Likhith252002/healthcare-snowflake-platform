@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: raw
+    description: "Source CSVs loaded by ingestion/load_to_snowflake.py — all VARCHAR."
+    database: HEALTHCARE_DB
+    schema: RAW
+    tables:
+      - name: NPI_PROVIDERS
+        description: "9-column projection from NPPES npidata_pfile (Jun 2026 V2)."
+      - name: CMS_GENERAL_PAYMENTS
+        description: "CMS Open Payments 2023 — General Payments, full 91 cols."
+      - name: CMS_RESEARCH_PAYMENTS
+        description: "CMS Open Payments 2023 — Research Payments, full 252 cols."
+      - name: CMS_OWNERSHIP_PAYMENTS
+        description: "CMS Open Payments 2023 — Physician Ownership / Investment Interests."

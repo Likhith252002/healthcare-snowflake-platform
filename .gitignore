@@ -1,0 +1,30 @@
+# Credentials — never commit
+config.py
+.env
+.streamlit/secrets.toml
+
+# Raw downloaded data — too large for git, regenerable via ingestion/download_data.py
+data/
+*.zip
+*.csv.gz
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.python-version
+
+# dbt
+dbt_models/target/
+dbt_models/dbt_packages/
+dbt_models/logs/
+dbt_models/profiles.yml
+profiles.yml
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
