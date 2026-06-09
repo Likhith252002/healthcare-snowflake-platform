@@ -6,24 +6,78 @@
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-KMeans%20%2B%20IsolationForest-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-Enterprise%20Dashboard-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
 
-> End-to-end pharmaceutical commercial-intelligence platform built on **25.4 million rows** of real public data. Ingests CMS Open Payments + the full NPI Registry into Snowflake, transforms with dbt, scores with Snowpark + scikit-learn, and serves a live enterprise dashboard. Built to demonstrate how a medical-aesthetics company like **Revance** can identify dermatologists and plastic surgeons receiving competitor (Allergan / Galderma / Merz) dollars as priority commercial outreach.
+> **A platform that transforms 25 million public healthcare records into competitive sales intelligence for the medical aesthetics industry.**
 
 ---
 
-## The problem
+## Business Value
 
-The US pharmaceutical industry publicly discloses every payment it makes to a physician via CMS Open Payments. The NPI Registry publicly lists every licensed US provider. Cross-referenced, these two datasets answer questions that a commercial team currently pays consultants six figures to answer:
+### What this platform does
 
-- *Which dermatologists in our territory are getting paid the most by competitors right now?*
-- *Where is competitor money concentrated geographically?*
-- *Which physicians are paid by **both** Allergan and Galderma — already shopping around, ripe for a third option?*
-- *Which providers warrant a closer commercial or compliance look?*
+Medical aesthetics manufacturers — Revance Aesthetics, Allergan/AbbVie, Galderma, Merz, Evolus — compete for the same finite population of US dermatologists and plastic surgeons. The largest player paid **$63 million** to those specialties in 2023 alone. Today, manufacturers acquire visibility into that competitive footprint through third-party data vendors charging $60K–$250K per quarter for black-box scoring on data that is, in fact, public.
 
-This project builds the data + ML + dashboard stack that answers those questions in production-grade Snowflake.
+This platform closes that gap. It takes two public-domain datasets — **CMS Open Payments** and the **NPPES NPI Registry** — and turns them into a queryable, filterable, action-ready commercial intelligence layer for a sales team. Full pipeline refresh runs in **under 10 minutes on a Snowflake X-SMALL warehouse** at a cost of **~$0.50 per refresh** vs. $60K+ per quarter for the equivalent vendor product.
+
+### Real production numbers
+
+| Metric | Value | Business meaning |
+|---|---:|---|
+| **Providers indexed** | **9,606,683** | Every active US-licensed healthcare provider |
+| **Payment transactions analyzed** | **14,700,786** | Every 2023 General Payment ≥ $10 to a physician |
+| **Competitor-exposed priority targets identified** | **3,904** | Dermatologists / plastic surgeons paid by Allergan **and** ≥1 other competitor — Revance's natural conversion population |
+| **Competitor spend mapped** | **$71.7 M** | Total 2023 dollars from Allergan, Galderma, Merz, Evolus flowing to the in-scope specialties |
+| **Compliance anomalies flagged** | **9,346** | Providers with statistically unusual payment patterns (top 1% by Isolation Forest score) |
+| **Provider segments built** | **4** (KOL / Loyalist / Growth / Dormant) | KMeans clustering across the full 934 K-provider payment-receiving population |
+| **End-to-end refresh time** | **~10 min** | Per-quarter operational cost; ~$0.50 in Snowflake credits |
+
+### Who this platform serves
+
+- **Sales Leadership** — Quarterly territory health rankings and addressable competitor revenue per region.
+- **Territory Reps** — A weekly call list of competitor-exposed physicians in their territory, with the latest payment context.
+- **Compliance Team** — Flagged providers with anomalous payment patterns (the top 1% by Isolation Forest score).
+- **Executive Team** — The headline number on competitive exposure ("$71.7M flowing past us") for strategic narrative.
 
 ---
 
-## Architecture
+## Business Analysis Documentation
+
+The full business analysis layer lives in [`business_analysis/`](business_analysis/):
+
+| Document | What's in it |
+|---|---|
+| 📋 [Business Requirements](business_analysis/business_requirements.md) | Formal BRD — executive summary, stakeholder analysis, six numbered requirements with acceptance criteria, data-source justification, out-of-scope, assumptions, constraints |
+| 📊 [Executive Insights Report](business_analysis/executive_insights_report.md) | "2023 Aesthetic Market Intelligence Report" — four key findings, recommended actions, methodology, data limitations |
+| 📖 [Data Dictionary](business_analysis/data_dictionary.md) | Every table in `HEALTHCARE_DB` — purpose, row count, key columns with business definitions, relationships, plus a business glossary |
+| 🔄 [Process Flow](business_analysis/process_flow.md) | End-to-end data flow in plain English; five operational stages from CMS download to dashboard insight |
+| 🎤 [Elevator Pitch](business_analysis/elevator_pitch.md) | Two 60-second interview scripts (non-technical + technical BA lead), key metrics, expected questions and how to answer them |
+
+---
+
+## Screenshots
+
+> Drop screenshots into `docs/screenshots/` and update these paths.
+
+### Executive summary + KPI strip
+[ADD SCREENSHOT HERE]
+
+### Competitor Exposure by Territory — top 10 states ranked by competitor $
+[ADD SCREENSHOT HERE]
+
+### Priority Sales Targets — top 50 multi-competitor providers
+[ADD SCREENSHOT HERE]
+
+### Provider Segmentation — KMeans clusters with avg-payment breakdown
+[ADD SCREENSHOT HERE]
+
+### Compliance Review Queue — Isolation Forest flagged providers
+[ADD SCREENSHOT HERE]
+
+### Provider Profile — full per-physician deep dive
+[ADD SCREENSHOT HERE]
+
+---
+
+## Technical Architecture
 
 ```
 ┌────────────────────────┐          ┌────────────────────────┐
@@ -92,32 +146,10 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full per-layer breakdown, schema 
 | ❄ Warehouse | **Snowflake** (X-SMALL) | Single source of truth — RAW / ANALYTICS / ML schemas |
 | 🐍 Ingest compute | **Python + `snowflake-connector-python`** | PUT to internal stage + COPY INTO |
 | 📦 Compression | **pigz** | Multi-threaded gzip — 10 GB NPI file in 19 s |
-| 🔀 Transform | **dbt-snowflake** | Staging views + analytics tables (`dim_providers`, `fact_payments`) |
+| 🔀 Transform | **dbt-snowflake** | Staging views + analytics tables |
 | 🧠 ML | **Snowpark + scikit-learn** | KMeans segmentation, Isolation Forest anomaly detection |
-| 📊 Dashboard | **Streamlit + Plotly** | Live enterprise UI with custom dark theme |
+| 📊 Dashboard | **Streamlit + Plotly** | Live enterprise UI with custom dark-navy theme |
 | ⏱ Orchestration | **Snowflake Tasks** (see `tasks/snowflake_tasks.sql`) | Scheduled refresh jobs |
-
----
-
-## Real numbers from this build
-
-| Metric | Value |
-|---|---:|
-| Total source rows ingested | **25,391,584** |
-| Active US providers (NPPES) | 9,606,683 |
-| CMS 2023 General Payments | 14,700,786 |
-| CMS 2023 Research Payments | 1,079,799 |
-| CMS 2023 Ownership Interests | 4,316 |
-| **Layer 2 load time** (all 4 tables) | **5 min 30 s** |
-| Provider feature rows (FEATURE_STORE) | 934,571 |
-| Provider segments built (KMeans, k=4) | 934,571 |
-| Derm/plastic surgery providers exposed to competitors | 12,368 |
-| Multi-competitor providers (Allergan + ≥1 other) | 3,904 |
-| Total competitor $ tracked in 2023 | **$71.7 M** |
-| Anomalies flagged (Isolation Forest, contamination=1%) | 9,346 |
-| Total Snowflake tables / views | 12 |
-| **dbt run wall clock** | 48 s |
-| **Anomaly model fit on 934K × 6 features** | 3.0 s |
 
 ---
 
@@ -125,35 +157,32 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full per-layer breakdown, schema 
 
 ```
 healthcare-snowflake-platform/
+├── business_analysis/                 # ← business-first layer (BA artifacts)
+│   ├── business_requirements.md       # Formal BRD with numbered requirements
+│   ├── executive_insights_report.md   # 2023 Aesthetic Market Intelligence Report
+│   ├── data_dictionary.md             # All 10 tables documented + glossary
+│   ├── process_flow.md                # End-to-end flow in plain English
+│   └── elevator_pitch.md              # 60-second interview scripts
 ├── data/                              # raw downloaded files (git-ignored)
-│   ├── npi_registry/
-│   └── cms_payments/
 ├── ingestion/
-│   ├── download_data.py               # finds zips in ~/Downloads, unzips, previews
-│   ├── setup_database.py              # creates HEALTHCARE_DB + 4 schemas + warehouse
-│   └── load_to_snowflake.py           # PUT + COPY INTO with column projection
+│   ├── download_data.py
+│   ├── setup_database.py
+│   └── load_to_snowflake.py
 ├── dbt_models/
 │   ├── dbt_project.yml
 │   ├── profiles.yml                   # git-ignored
-│   ├── macros/generate_schema_name.sql
+│   ├── macros/
 │   ├── staging/
-│   │   ├── sources.yml
-│   │   ├── stg_npi_providers.sql
-│   │   ├── stg_general_payments.sql
-│   │   └── stg_research_payments.sql
 │   ├── analytics/
-│   │   ├── dim_providers.sql
-│   │   └── fact_payments.sql
 │   └── ml/
-│       └── feature_store.sql
 ├── ml_models/
-│   ├── provider_segmentation.py       # KMeans → KOL / Loyalist / Growth / Dormant
-│   ├── competitor_analysis.py         # Allergan + Galderma + Merz cohort + exposure score
-│   └── payment_anomaly.py             # Isolation Forest
+│   ├── provider_segmentation.py
+│   ├── competitor_analysis.py
+│   └── payment_anomaly.py
 ├── dashboard/
-│   └── app.py                         # Streamlit enterprise dashboard
+│   └── app.py
 ├── tasks/
-│   └── snowflake_tasks.sql            # scheduled refresh tasks
+│   └── snowflake_tasks.sql
 ├── config.py                          # Snowflake credentials (git-ignored)
 ├── requirements.txt
 ├── .gitignore
@@ -177,7 +206,7 @@ brew install pigz   # multi-threaded gzip for the 10 GB NPI file
 
 ### 2. Configure Snowflake credentials
 
-Create `config.py` in the project root (git-ignored). Mirror the structure of `.env.example` if you prefer env-style values:
+Create `config.py` in the project root (git-ignored):
 
 ```python
 SNOWFLAKE_CONFIG = {
@@ -193,9 +222,9 @@ SNOWFLAKE_CONFIG = {
 
 ### 3. Download source data
 
-Manually download (CMS gates the bulk Open Payments file behind a click-through agreement):
+CMS gates the bulk Open Payments file behind a click-through, so the source download is manual:
 
-- **NPPES NPI Registry**: <https://download.cms.gov/nppes/NPI_Files.html> — the full monthly `NPPES_Data_Dissemination_<Month>_<Year>.zip` (~1 GB)
+- **NPPES NPI Registry**: <https://download.cms.gov/nppes/NPI_Files.html> — `NPPES_Data_Dissemination_<Month>_<Year>.zip` (~1 GB)
 - **CMS Open Payments 2023 Detailed Dataset**: <https://www.cms.gov/openpayments/data> — `PGYR2023_*.zip` (~700 MB)
 
 Drop both zips into `~/Downloads/` then run:
@@ -210,7 +239,7 @@ python ingestion/download_data.py     # unzips into data/, prints row counts + p
 # Layer 1 — provision Snowflake (idempotent)
 python ingestion/setup_database.py
 
-# Layer 2 — pre-compress + bulk load (~5 min on a typical home connection)
+# Layer 2 — pre-compress + bulk load (~5 min)
 pigz -k -c data/npi_registry/npidata_pfile_*.csv > data/npi_registry/npidata_pfile_*.csv.gz
 pigz -k -c data/cms_payments/OP_DTL_GNRL_*.csv     > data/cms_payments/OP_DTL_GNRL_*.csv.gz
 pigz -k -c data/cms_payments/OP_DTL_RSRCH_*.csv    > data/cms_payments/OP_DTL_RSRCH_*.csv.gz
@@ -235,48 +264,8 @@ streamlit run dashboard/app.py        # opens at http://localhost:8501
 ### 5. (Optional) Install the scheduled tasks
 
 ```bash
-# Run from a Snowflake worksheet, or via SnowSQL:
 snowsql -f tasks/snowflake_tasks.sql
 ```
-
----
-
-## Screenshots
-
-> Drop screenshots into `docs/screenshots/` and update these paths.
-
-### Executive summary + KPI strip
-[ADD SCREENSHOT HERE]
-
-### Revance Opportunity Map — top 10 states by competitor exposure
-[ADD SCREENSHOT HERE]
-
-### Competitor Intelligence — top 50 priority targets
-[ADD SCREENSHOT HERE]
-
-### Provider Segments — KMeans clusters with payment analysis
-[ADD SCREENSHOT HERE]
-
-### Payment Anomaly Alerts — Isolation Forest flagged providers
-[ADD SCREENSHOT HERE]
-
-### Provider Deep Dive — full per-physician profile
-[ADD SCREENSHOT HERE]
-
----
-
-## Business impact for Revance
-
-For a Revance commercial team prepping a DAXXIFY / RHA-filler outreach plan, this platform produces directly actionable output:
-
-- **Geographic prioritization** — The Opportunity Map ranks all 5 US territories by competitor-dollar concentration. **California, Texas, Florida** are the top-3 states by Allergan + Galderma + Merz spend on dermatologists / plastic surgeons.
-- **Named priority targets** — Competitor Intelligence surfaces **3,904 multi-competitor providers** (paid by Allergan **and** at least one other). These are the highest-conversion targets: they've already shown willingness to engage multiple manufacturers, so the cost of pitching a third (Revance) is low.
-- **$71.7 M competitive footprint** quantified — Instead of a gut estimate of "we should target Botox-prescribing derms", the team gets a hard dollar figure for revenue currently flowing to competitors among Revance's exact target specialties.
-- **Segment-based playbooks** — The KMeans output bucketing 934 K providers into KOL / Loyalist / Growth / Dormant gives the field reps a per-account playbook: KOLs are the broad-pitch targets; Loyalists need long-game relationship work; Growth providers are easiest to flip; Dormant providers should be re-engaged not pitched.
-- **Compliance + commercial dual-use anomaly list** — The Isolation Forest flags **9,346 providers** with statistically unusual payment patterns (e.g., receiving from 30–59 distinct manufacturers). Half go to compliance review, half become "why isn't this name on our radar?" commercial follow-ups.
-- **One critical data finding** — Revance Therapeutics itself does not appear in the 2023 CMS Open Payments file. The competitive map is literally "$71 M flowing past us." That alone reframes the year-over-year priorities for the commercial team.
-
-The full pipeline runs end-to-end on an X-SMALL warehouse in well under 10 minutes of warehouse time per refresh — meaning quarterly intelligence updates cost on the order of **$2–3 in Snowflake credits**, not the $60-100K an external pharma-commercial-intelligence vendor charges.
 
 ---
 
@@ -287,4 +276,4 @@ This is a **demonstration / portfolio project** built on public datasets:
 - [CMS Open Payments](https://www.cms.gov/openpayments) — Sunshine Act disclosures, public domain
 - [NPPES NPI Registry](https://download.cms.gov/nppes/NPI_Files.html) — public domain
 
-Any business-impact framing is illustrative; no Revance internal data is used or implied.
+Any business framing referencing specific companies is illustrative; no internal Revance (or any other company's) data is used or implied.

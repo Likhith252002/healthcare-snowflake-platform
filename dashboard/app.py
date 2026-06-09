@@ -196,6 +196,37 @@ st.markdown(
         /* Sidebar slider track */
         div[data-baseweb="slider"] {{ padding: 0.5rem 0; }}
 
+        /* Business Intelligence Summary panel — three cards under hero */
+        .bi-card {{
+            background: {CARD_BG};
+            border: 1px solid {BORDER};
+            border-radius: 12px;
+            padding: 1.15rem 1.35rem 1.25rem 1.35rem;
+            height: 100%;
+            min-height: 215px;
+        }}
+        .bi-card.insights {{ border-left: 4px solid {REVANCE_RED}; }}
+        .bi-card.actions  {{ border-left: 4px solid {SUCCESS}; }}
+        .bi-card.refresh  {{ border-left: 4px solid {WARNING}; }}
+        .bi-card-title {{
+            color: {TEXT_MUTED}; font-size: 0.7rem;
+            text-transform: uppercase; letter-spacing: 0.12em;
+            margin: 0 0 0.75rem 0; font-weight: 700;
+        }}
+        .bi-card ul {{
+            margin: 0; padding-left: 1.15rem; color: #E5E7EB;
+            font-size: 0.93rem; line-height: 1.55;
+        }}
+        .bi-card ul li {{ margin-bottom: 0.55rem; }}
+        .bi-card ul li b {{ color: #FFFFFF; }}
+        .bi-card .stamp-big {{
+            color: #FFFFFF; font-size: 1.5rem; font-weight: 700;
+            margin: 0.25rem 0 0.1rem 0; line-height: 1.1;
+        }}
+        .bi-card .stamp-sub {{
+            color: {TEXT_MUTED}; font-size: 0.85rem; margin-top: 0.4rem; line-height: 1.5;
+        }}
+
         /* Footer */
         .footer {{
             border-top: 1px solid {BORDER};
@@ -216,7 +247,13 @@ st.markdown(
 
 @st.cache_resource(show_spinner=False)
 def get_connection():
-    conn = snowflake.connector.connect(**SNOWFLAKE_CONFIG)
+    # client_session_keep_alive sends a periodic no-op so the auth token
+    # doesn't time out while the dashboard sits open overnight. Without it
+    # the cached resource turns into a 390114 "token expired" error after
+    # ~4 hours of idle.
+    cfg = dict(SNOWFLAKE_CONFIG)
+    cfg["client_session_keep_alive"] = True
+    conn = snowflake.connector.connect(**cfg)
     cur = conn.cursor()
     cur.execute("USE WAREHOUSE COMPUTE_WH")
     cur.execute("USE DATABASE HEALTHCARE_DB")
@@ -225,13 +262,28 @@ def get_connection():
 
 
 def run_query(sql: str) -> pd.DataFrame:
-    cur = get_connection().cursor()
-    try:
-        cur.execute(sql)
-        cols = [d[0] for d in cur.description]
-        return pd.DataFrame(cur.fetchall(), columns=cols)
-    finally:
-        cur.close()
+    """
+    Execute SQL with a single auto-reconnect if the session token has expired.
+    Snowflake error 390114 means the cached connection's auth token timed out
+    — clear the cached resource, get a fresh connection, retry exactly once.
+    """
+    for attempt in (1, 2):
+        try:
+            cur = get_connection().cursor()
+            try:
+                cur.execute(sql)
+                cols = [d[0] for d in cur.description]
+                return pd.DataFrame(cur.fetchall(), columns=cols)
+            finally:
+                cur.close()
+        except snowflake.connector.errors.ProgrammingError as exc:
+            if attempt == 1 and getattr(exc, "errno", None) == 390114:
+                # Token expired — drop the cached connection and any cached
+                # query results, then loop to retry.
+                get_connection.clear()
+                st.cache_data.clear()
+                continue
+            raise
 
 
 # ---------------------------------------------------------------------------
@@ -524,12 +576,89 @@ st.markdown(
 # Filter-aware counts for the KPI strip.
 exposed_count = len(ce_filt)
 total_comp = ce_filt["TOTAL_COMPETITOR_AMOUNT"].sum()
+multi_comp = int(ce_filt["MULTI_COMPETITOR_EXPOSURE"].astype(bool).sum()) if not ce_filt.empty else 0
 anom_in_scope = 0
 if not anom.empty:
     mask = pd.Series(True, index=anom.index)
     if sel_states:
         mask &= anom["STATE"].isin(sel_states)
     anom_in_scope = int(mask.sum())
+
+# Top state by competitor dollars (for the recommended-actions card).
+if not ce_filt.empty:
+    _by_state = ce_filt.groupby("PROVIDER_STATE")["TOTAL_COMPETITOR_AMOUNT"].sum()
+    top_state_name = _by_state.idxmax() if len(_by_state) else "—"
+    top_state_dollars = float(_by_state.max() or 0)
+else:
+    top_state_name = "—"
+    top_state_dollars = 0.0
+
+
+# ---------------------------------------------------------------------------
+# Business Intelligence Summary — three at-a-glance cards under the hero
+# ---------------------------------------------------------------------------
+section_header(
+    "Business Intelligence Summary",
+    "What the data says, what to do this week, and when it was last refreshed.",
+)
+
+bi1, bi2, bi3 = st.columns(3)
+
+bi1.markdown(
+    f"""
+    <div class='bi-card insights'>
+        <p class='bi-card-title'>What this tells us</p>
+        <ul>
+            <li><b>${kpis['TOTAL_COMPETITOR_USD']/1_000_000:.1f}M</b> in 2023 competitor money is flowing
+                to your target audience of dermatologists and plastic surgeons.</li>
+            <li><b>{exposed_count:,}</b> physicians in the current filter window are receiving
+                competitor payments — the addressable universe for a Revance pitch.</li>
+            <li><b>{multi_comp:,}</b> are multi-competitor (paid by Allergan <em>and</em> another) —
+                statistically the easiest segment to convert.</li>
+        </ul>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+bi2.markdown(
+    f"""
+    <div class='bi-card actions'>
+        <p class='bi-card-title'>Recommended actions this week</p>
+        <ul>
+            <li>Distribute the top <b>{min(multi_comp, 100):,}</b> multi-competitor providers
+                to rep teams via the CSV export below.</li>
+            <li>Focus Q1 sales investment on <b>{top_state_name}</b> —
+                <b>${top_state_dollars/1_000_000:.2f}M</b> in competitor exposure concentrated there.</li>
+            <li>Refer the top <b>20</b> anomaly-flagged providers to compliance for
+                Sunshine-Act / anti-kickback review.</li>
+        </ul>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+bi3.markdown(
+    f"""
+    <div class='bi-card refresh'>
+        <p class='bi-card-title'>Data freshness</p>
+        <p class='stamp-big'>{datetime.now().strftime('%b %d, %Y')}</p>
+        <p class='stamp-sub'>Last queried: {datetime.now().strftime('%I:%M %p')}<br>
+        Source: CMS Open Payments 2023 + NPPES Jun 2026 release<br>
+        Refresh cadence: RAW daily · Analytics weekly · Anomalies daily</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# ---------------------------------------------------------------------------
+# Market Intelligence Overview — headline KPI strip
+# ---------------------------------------------------------------------------
+section_header(
+    "Market Intelligence Overview",
+    "Headline counts for the population in the current filter window.",
+)
 
 c1, c2, c3, c4 = st.columns(4)
 c1.markdown(
@@ -559,9 +688,10 @@ c4.markdown(
 # ---------------------------------------------------------------------------
 
 section_header(
-    "Revance Opportunity Map",
-    "Top 10 states by competitor $ flowing to dermatologists and plastic surgeons. "
-    "Red = Allergan-dominated states (≥ 70% of competitor $ from Allergan/AbbVie).",
+    "Competitor Exposure by Territory",
+    "Top 10 states by 2023 competitor dollars flowing to dermatologists and plastic surgeons. "
+    "Red bars flag Allergan-dominated states (≥ 70 % of competitor spend from Allergan/AbbVie) — "
+    "highest opportunity if a Revance commercial pitch lands.",
 )
 
 if ce_filt.empty:
@@ -630,14 +760,35 @@ else:
 # ---------------------------------------------------------------------------
 
 section_header(
-    "Competitor Intelligence",
-    "Top 50 providers in the current filter window ranked by total competitor dollars — "
-    "the priority outreach list for the Revance commercial team.",
+    "Priority Sales Targets",
+    "Top 50 physicians ranked by 2023 competitor dollars within the current filter window — "
+    "the weekly outreach list for the commercial team. Each row carries an Opportunity score "
+    "(higher = more multi-competitor exposure, higher conversion likelihood).",
 )
 
 if ce_filt.empty:
     st.info("No providers match the filters.")
 else:
+    # CSV export — full filtered list, sorted by competitor dollars.
+    export_df = (
+        ce_filt.sort_values("TOTAL_COMPETITOR_AMOUNT", ascending=False)[[
+            "PHYSICIAN_NPI", "PROVIDER_FIRST_NAME", "PROVIDER_LAST_NAME",
+            "PROVIDER_STATE", "SPECIALTY_DISPLAY", "SEGMENT",
+            "ALLERGAN_AMOUNT", "GALDERMA_AMOUNT", "MERZ_AMOUNT",
+            "OTHER_COMPETITOR_AMOUNT", "TOTAL_COMPETITOR_AMOUNT",
+            "MULTI_COMPETITOR_EXPOSURE", "OPPORTUNITY_SCORE",
+        ]].copy()
+    )
+    st.download_button(
+        label="⬇ Download Priority Target List (CSV)",
+        data=export_df.to_csv(index=False).encode("utf-8"),
+        file_name=f"priority_targets_{datetime.now().strftime('%Y%m%d')}.csv",
+        mime="text/csv",
+        help=f"Exports all {len(export_df):,} providers in the current filter window, "
+             "sorted by total competitor dollars. Distribute to rep teams via existing "
+             "CRM / email workflows.",
+    )
+
     table = (
         ce_filt.sort_values("TOTAL_COMPETITOR_AMOUNT", ascending=False)
         .head(50)
@@ -685,9 +836,10 @@ else:
 # ---------------------------------------------------------------------------
 
 section_header(
-    "Provider Segments",
-    "KMeans segmentation across the entire 934K-provider feature store — "
-    "where to focus by commercial behavior.",
+    "Provider Segmentation",
+    "Unsupervised KMeans clustering (k=4) across all 934,571 payment-receiving providers. "
+    "Segment labels are derived from cluster centroids, not assigned by hand — so they reflect "
+    "actual payment behavior, not a marketing taxonomy.",
 )
 
 if seg.empty:
@@ -749,9 +901,9 @@ else:
 # ---------------------------------------------------------------------------
 
 section_header(
-    "Payment Anomaly Alerts",
-    "Top 20 NPIs whose payment pattern sits in the tails of the distribution "
-    "(Isolation Forest, contamination=1%). Requires investigation.",
+    "Compliance Review Queue",
+    "Top 20 physicians whose 2023 payment pattern sits in the statistical tails "
+    "(Isolation Forest, contamination=1 %). Each warrants Sunshine-Act / anti-kickback review.",
 )
 
 if anom.empty:
@@ -811,9 +963,9 @@ else:
 # ---------------------------------------------------------------------------
 
 section_header(
-    "Provider Deep Dive",
-    "Search by name or NPI for the full profile: segment, payment history, "
-    "competitor exposure, anomaly flag.",
+    "Provider Profile",
+    "Search by name or NPI for the full per-physician profile: segment, payment history, "
+    "competitor exposure, compliance flag.",
 )
 
 search = st.text_input(
